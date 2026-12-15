@@ -1,8 +1,11 @@
 # MSBA 604 Final Project: TDX Ticket Dashboard
 
-A [Malloy](https://www.malloydata.dev/) semantic model and dashboard for IT service-desk ticket exports (TeamDynamix, 2021–2026). It shows ticket volume over time, top sources, services, departments, requestors, and the top responsible people in each responsible group.
 
-> **No data is included in this repository.** The ticket exports (raw and anonymized) and the anonymization key are excluded via `.gitignore`. You must supply your own CSV to run it.
+This dashboard helps give an overview of all the work being done in Gonzaga's ITS department. My supervisor is always interested in reports that we can use to show the work that our team is doing, and anything that shows trends in what our users need over time. This report was built with those questions in mind, and attempts to both show the work we're doing in a way that's easy for others to understand, and to internally ask what has changed over the months/years, and where to allocate resources or where we might want to change our approach to better serve users.
+
+The data is an export of all tickets created since our current ticketing platform was adopted mid-2020. This dashboard excludes tickets from 2020 (since we were getting the system set up and usage hadn't stabilized yet), and December of 2026 since the data was only partially complete at the time of export. The project is a malloy file that includes data cleaning filters, and all of the views necessary to call in a dashboard. It's then served to a local browser in order to view it. In the future, we can export additional tickets in order to keep seeing trends without having to change the underlying model for the data. As for a problem I solved along the way -- most were related to data cleaning. For example, the "Age" field turned out to be unreliable because cancelled tickets never stopped counting up, and I didn't export the ticket status in the data model. I partially solved this by excluding tickets older than 200 days (since that is very rare), but that solution has two issues: 1. It masks outlier data of tickets that really are that old. 2. Tickets that were cancelled but haven't hit their 200 day mark yet are still being incorrectly counted. The correct solution would be a new data export that includes ticket status to filter on.
+
+> **No data is included in this repository.** The ticket exports (raw and anonymized) and the anonymization key are excluded via `.gitignore` in order to protect private Gonzaga data. You can see a demo with anonymized data in the screen recording on the Canvas discussion board post.
 
 ## Structure
 
@@ -30,6 +33,3 @@ Place a CSV named `combined_tx_export.csv` in the repo root (or `combined_tx_exp
 - Excludes December 2026 (export ends mid-month, which skews monthly charts).
 - Excludes 2020 (first months of the TDX rollout).
 
-## Notes
-
-`top_people_by_group` is fixed to 2026, so its columns are labeled `tickets_2026` and `top_3_people_2026`.
