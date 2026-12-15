@@ -1,0 +1,2 @@
+##" Anonymized TDX ticket data for demos.
+import "../tickets_anonymized.malloy"

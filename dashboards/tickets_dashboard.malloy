@@ -1,0 +1,43 @@
+##! experimental { givens }
+import "../tickets.malloy"
+import "../givens.malloy"
+
+#" Ticket volume, sources, departments and responsible people at a glance.
+# artifact { title="TDX Ticket Dashboard" } dashboard { columns=6 }
+query: tickets_dashboard is tickets -> {
+    where:
+        Created ~ $PERIOD,
+        ticket_source ~ $TICKET_SOURCE,
+        RespGroup ~ $RESP_GROUP,
+        RespPerson ~ $RESP_PERSON,
+        Dept ~ $DEPT,
+        Service ~ $SERVICE
+
+    # colspan=3
+    aggregate: total, avg_per_week
+
+    # colspan=3
+    nest:
+        # break
+        # colspan=6
+        ngtb_sc_monthly
+        # colspan=6
+        other_groups_monthly
+        avg_tickets_per_month
+        avg_tickets_min_max
+        # colspan=6
+        top_people_monthly
+        top_sources_by_year
+        top_sources_2026_monthly
+        # colspan=6
+        walkins_over_time
+        avg_age_by_group
+        # colspan=6
+        top_services_by_source
+        # colspan=6
+        source_by_department
+        # colspan=6
+        top_people_by_group
+        # colspan=6
+        top_requestors
+}

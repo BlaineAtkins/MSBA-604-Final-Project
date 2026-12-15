@@ -1,0 +1,11 @@
+# Data is never committed (raw or anonymized)
+*.csv
+*.xlsx
+*.xls
+*.parquet
+*.json.gz
+raw TDX exports/
+anonymization_key*
+*.malloynb
+.claude/
+.mcp.json

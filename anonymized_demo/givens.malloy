@@ -1,0 +1,23 @@
+##! experimental { givens }
+import "../tickets_anonymized.malloy"
+
+// Filter controls for the tickets dashboard.
+// An empty value (f'') means "no filter" (all).
+given:
+    # label="Created" 
+    PERIOD :: filter<timestamp> is f''
+
+    # label="Source" control=multiselect suggest { source=tickets dimension=ticket_source }
+    TICKET_SOURCE :: filter<string> is f''
+
+    # label="Responsible group" control=multiselect suggest { source=tickets dimension=RespGroup }
+    RESP_GROUP :: filter<string> is f''
+
+    # label="Responsible person" control=multiselect suggest { source=tickets dimension=RespPerson }
+    RESP_PERSON :: filter<string> is f''
+
+    # label="Department" control=multiselect suggest { source=tickets dimension=Dept }
+    DEPT :: filter<string> is f''
+
+    # label="Service" control=multiselect suggest { source=tickets dimension=Service }
+    SERVICE :: filter<string> is f''

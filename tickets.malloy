@@ -1,0 +1,232 @@
+// Base source: cleaned ticket data plus shared dimensions and measures
+source: tickets_base is duckdb.table('combined_tx_export.csv') extend {
+    rename: RespGroup is `Resp Group`
+    rename: RespPerson is `Prim Resp`
+    rename: Dept is `Acct/Dept`
+
+    where: RespGroup != 'SPAM Reporting' //these should have never really been tickets, and have been turned off
+    where: not (month(Created)=12 and year(Created)=2026) //The export ends mid-december, so remove Dec dates, as it makes data look off when grouped by month.
+    where: year(Created)!=2020 //we introduced TDX in summer of 2020, so the first few months were getting used to it
+
+    dimension: created_month is Created.month
+    dimension: created_year is Created.year
+    dimension: created_month_of_year is month(Created)
+    dimension: ticket_source is `Source` //alias without the reserved word, used by the dashboard Source filter
+
+    measure: total is count()
+    measure: avg_per_month is round(total / count(created_month))
+    measure: avg_age is round(Age.avg(), 1)
+    measure: avg_per_week is round(total / count(Created.week), 1)
+}
+
+// Helper sources used by the "top N" views below (joined into `tickets`)
+
+//Top people by total tickets since 2023
+source: top_people is tickets_base -> {
+    where: RespPerson != "Unassigned"
+    where: year(Created) >= 2023
+    group_by: RespPerson
+    aggregate: total
+    order_by: total desc
+    limit: 6
+}
+
+//Top 5 sources by total tickets
+source: top_sources is tickets_base -> {
+    group_by: `Source`
+    aggregate: total
+    order_by: total desc
+    limit: 5
+}
+
+//Top sources in 2026
+source: top_sources_2026 is tickets_base -> {
+    where: year(Created) = 2026
+    group_by: `Source`
+    aggregate: total
+    order_by: total desc
+    limit: 6
+}
+
+// Main source: base source + joins to the helper sources + one view per report
+source: tickets is tickets_base extend {
+    join_one: top_people_join is top_people on RespPerson = top_people_join.RespPerson
+    join_one: top_sources_join is top_sources on `Source` = top_sources_join.`Source`
+    join_one: top_sources_2026_join is top_sources_2026 on `Source` = top_sources_2026_join.`Source`
+
+    //NGTB and SC ticket counts per month over the years
+    # line_chart { title="NGTB and SC ticket counts per month over the years" }
+    view: ngtb_sc_monthly is {
+        //where: year(Created) >2025
+        where: RespGroup = "SC (Support Center)" | "NGTB (Next Gen Tech Bar)"
+        group_by: created_month
+        group_by: RespGroup
+        aggregate: total
+        order_by: created_month
+        limit: 200000
+    }
+
+    //Tickets per month over the years excluding SC and NGTB
+    # line_chart { title="Tickets per month over the years excluding SC and NGTB" }
+    view: other_groups_monthly is {
+        //where: year(Created) >2025
+        where: RespGroup != "SC (Support Center)" and RespGroup != "NGTB (Next Gen Tech Bar)"
+        group_by: created_month
+        group_by: RespGroup
+        aggregate: total
+        order_by: created_month
+        limit: 200000
+    }
+
+    //Average tickets per month
+    # line_chart { title="Average tickets per month" }
+    view: avg_tickets_per_month is {
+        group_by: created_month_of_year
+        aggregate: avg_per_month
+        order_by: created_month_of_year
+        limit: 200000
+    }
+
+    //Average tickets per month including max and mins for each month
+    # line_chart { title="Average tickets per month including max and mins for each month" y=['avg_tickets','max_tickets','min_tickets'] }
+    view: avg_tickets_min_max is {
+        group_by:
+            created_year is year(Created)
+            created_month_of_year
+        aggregate: total
+    } -> {
+        group_by: created_month_of_year
+        aggregate:
+            avg_tickets is round(total.avg(), 0)
+            max_tickets is total.max()
+            min_tickets is total.min()
+        order_by: created_month_of_year
+        limit: 200000
+    }
+
+    //Average ticket age by responsible group
+    view: avg_age_by_group is {
+        where: Age<200 //Cancelled tickets never stop counting up, so this gets rid of most of them
+        group_by: RespGroup
+        aggregate: avg_age
+        order_by: avg_age desc
+        limit: 200000
+    }
+
+    //Responsible tickets per person per month (last 2 calendar years; top 5 people by total tickets in that period)
+    # line_chart { title="Responsible tickets per person per month (last 2 calendar years; top 5 people by total tickets in that period)" }
+    view: top_people_monthly is {
+        where: top_people_join.RespPerson is not null
+        where: year(Created) >= 2023
+        group_by: created_month
+        group_by: RespPerson
+        aggregate: total
+        order_by: created_month
+        limit: 200000
+    }
+
+    //Top Requestors
+    view: top_requestors is {
+        where: Requestor != null & 'Email Monitor' & 'Unknown User'
+        where: Dept != "Information Technology Services" & "Service Management" & "Support Center"
+        group_by: Requestor
+        aggregate:
+            total
+            //dept on the requestor's most recent ticket: packs "<yyyymmddhhmmss>|<dept>" so max() picks the newest, then strips the 15-char prefix
+            latest_dept is substr(max(concat(strftime!(Created, '%Y%m%d%H%M%S'), '|', Dept)), 16)
+        nest:
+            # line_chart { size=spark }
+            trend is {
+                group_by: created_month
+                aggregate: total
+                order_by: created_month
+            }
+        order_by: total desc
+        limit: 50
+    }
+
+    //top sources over time (top 5 sources by total tickets)
+    # line_chart { title="top sources over time (top 5 sources by total tickets)" }
+    view: top_sources_by_year is {
+        where: top_sources_join.`Source` is not null
+        group_by: created_year
+        group_by: `Source`
+        aggregate: total
+        order_by: created_year
+        limit: 200000
+    }
+
+    //top sources in 2026
+    # line_chart { title="top sources in 2026" }
+    view: top_sources_2026_monthly is {
+        where: top_sources_2026_join.`Source` is not null
+        where: year(Created) = 2026
+        group_by: created_month
+        group_by: `Source`
+        aggregate: total
+        order_by: created_month
+        limit: 200000
+    }
+
+    //Walk-ins over time: NGTB vs Support Center vs SC Student Employees
+    # line_chart { title="Walk-ins over time: NGTB vs Support Center vs SC Student Employees" }
+    view: walkins_over_time is {
+        where: `Source` = 'Walk In'
+        where: RespGroup = 'NGTB (Next Gen Tech Bar)' | 'SC (Support Center)' | 'Student Employees-Support Center'
+        where: Created > @2026-03-01
+        group_by: created_month
+        group_by: RespGroup
+        aggregate: total
+        order_by: created_month
+        limit: 200000
+    }
+
+    //Top 5 services for each source (top 8 sources by total tickets)
+    view: top_services_by_source is {
+        group_by: `Source`
+        aggregate: total
+        nest:
+            # bar_chart { title="Top 5 services" }
+            top_services is {
+                group_by: Service
+                aggregate: total
+                order_by: total desc
+                limit: 5
+            }
+        order_by: total desc
+        limit: 8
+    }
+
+    //Preferred ticket source for each of the top departments (top sources shown per department)
+    view: source_by_department is {
+        where: Dept is not null
+        group_by: Dept
+        aggregate: total
+        nest:
+            # bar_chart { title="Tickets by source" x.independent y.independent }
+            sources is {
+                group_by: `Source`
+                aggregate: total
+                order_by: total desc
+                limit: 4
+            }
+        order_by: total desc
+        limit: 10
+    }
+
+    //Top 3 responsible people in each responsible group for 2026 (excluding Unassigned)
+    view: top_people_by_group is {
+        where: year(Created) = 2026
+        where: RespPerson != "Unassigned"
+        group_by: RespGroup
+        aggregate: tickets_2026 is total
+        nest: top_3_people_2026 is {
+            group_by: RespPerson
+            aggregate: tickets_2026 is total
+            order_by: tickets_2026 desc
+            limit: 3
+        }
+        order_by: tickets_2026 desc
+        limit: 25
+    }
+}
